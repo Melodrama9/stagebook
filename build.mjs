@@ -13,3 +13,6 @@ for(const file of ['style.css','app.js','config.js']){
   await writeFile(`dist/${file}`,content);
 }
 await writeFile('dist/index.html',html);
+
+await mkdir('dist/kulisy',{recursive:true});
+await writeFile('dist/kulisy/index.html',await readFile('kulisy/index.html'));
