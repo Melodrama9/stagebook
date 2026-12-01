@@ -14,5 +14,7 @@ for(const file of ['style.css','app.js','config.js']){
 }
 await writeFile('dist/index.html',html);
 
-await mkdir('dist/kulisy',{recursive:true});
-await writeFile('dist/kulisy/index.html',await readFile('kulisy/index.html'));
+for (const site of ['kulisy', 'kulisy-test']) {
+  await mkdir(`dist/${site}`, {recursive:true});
+  await writeFile(`dist/${site}/index.html`, await readFile(`${site}/index.html`));
+}
