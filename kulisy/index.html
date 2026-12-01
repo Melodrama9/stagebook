@@ -78,12 +78,9 @@ function accountForm(register){
   try{
    const email=d.email.trim(),password=d.password;
    if(register&&!d.name.trim())throw Error('Введіть ім’я.');
-   if(register){
-    const settings=await fetch(testAuth.supabaseUrl+'/auth/v1/settings',{headers:{apikey:testAuth.supabaseKey}});
-    if(!settings.ok||!(await settings.json()).mailer_autoconfirm)throw Error('Реєстрація ще налаштовується.');
-   }
-   const result=register?await testAuth.auth.signUp({email,password,options:{data:{name:d.name.trim()}}}):await testAuth.auth.signInWithPassword({email,password});
+   const result=register?await testAuth.auth.signUp({email,password,options:{data:{name:d.name.trim()},emailRedirectTo:location.origin+location.pathname}}):await testAuth.auth.signInWithPassword({email,password});
    if(result.error)throw result.error;
+   if(register&&!result.data.session){msg.textContent='Перевірте пошту й підтвердьте реєстрацію за посиланням у листі.';return}
    modal.close();
   }catch(e){msg.textContent=e.message}finally{submit.disabled=false}
  });
