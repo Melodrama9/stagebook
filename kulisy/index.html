@@ -33,7 +33,7 @@ function archiveSection(){
  if(yesterday<first)return toggle+'<section class="paper" id="booking-archive">Перший день з’явиться в архіві опівночі за Києвом.</section>';
  if(!archiveDay||archiveDay>yesterday||archiveDay<first)archiveDay=yesterday;
  const rows=archivedSlots(archiveDay,state.history).map((name,i)=>'<tr><td>'+clock(i)+'–'+clock(i+1)+'</td><td>'+esc(name??'Вільно')+'</td></tr>').join('');
- return toggle+'<section class="paper" id="booking-archive"><label>Минулий день<input type="date" min="'+first+'" max="'+yesterday+'" value="'+archiveDay+'" onchange="if(this.value && this.validity.valid){archiveDay=this.value;render()}"></label><table><caption>'+dateLabel(archiveDay,{day:'numeric',month:'long',year:'numeric'})+'</caption><thead><tr><th scope="col">Час</th><th scope="col">Хто забронював</th></tr></thead><tbody>'+rows+'</tbody></table></section>';
+ return toggle+'<section class="paper" id="booking-archive"><label>Минулий день<input type="date" min="'+first+'" max="'+yesterday+'" value="'+archiveDay+'" onchange="if(this.value && this.validity.valid){archiveDay=this.value;render()}"></label><table><caption>'+dateLabel(archiveDay,{day:'numeric',month:'long',year:'numeric'})+'</caption><thead><tr><th scope="col">Час</th><th scope="col">Бронювання на кінець дня</th></tr></thead><tbody>'+rows+'</tbody></table></section>';
 }
 function render(){const scrollTop=view.querySelector('.board')?.scrollTop||0;account.textContent='';tabs.innerHTML=names.map((n,i)=>button(n,'tab='+i+';render()',i===tab?'active':'')).join('');
 
