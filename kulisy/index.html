@@ -57,6 +57,16 @@ const area=(label,max=2000)=>'<label>'+label+'<textarea required name="body" max
 
 function requireMember(){if(member?.email_confirmed_at)return true;authForm(false);return false}
 async function leaveStudio(){const result=await db.auth.signOut({scope:'local'});if(result.error){error.textContent=result.error.message;return}boardEditing=false;await refresh(true)}
+async function googleLogin(el){
+ el.disabled=true;msg.textContent='';
+ try{
+ const settings=await fetch(db.supabaseUrl+'/auth/v1/settings',{headers:{apikey:db.supabaseKey}});
+ if(!settings.ok)throw Error('Не вдалося перевірити доступність входу. Спробуйте ще раз.');
+ if(!(await settings.json()).external?.google)throw Error('Вхід через Google ще налаштовується.');
+ const result=await db.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}});
+ if(result.error)throw result.error;
+ }catch(e){msg.textContent=e.message;el.disabled=false}
+}
 function authForm(register){
  const fields=input('Пошта','email','email')+(register?input('Ім’я','name'):'')+input('Пароль','password','password');
  form(register?'Реєстрація':'Вхід',fields,register?'Зареєструватися':'Увійти',async d=>{
@@ -69,6 +79,7 @@ function authForm(register){
  await refresh(true);modal.close()
  }catch(e){msg.textContent=e.message}finally{btn.disabled=false}
  });
+ formarea.querySelector('h2').insertAdjacentHTML('afterend','<p><button type="button" onclick="googleLogin(this)">Увійти через Google</button></p>');
  formarea.querySelector('input[name=password]').autocomplete=register?'new-password':'current-password';
  formarea.insertAdjacentHTML('beforeend','<p>'+button(register?'Уже є акаунт? Увійти':'Створити акаунт','authForm('+!register+')')+'</p>')
 }
