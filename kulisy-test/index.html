@@ -3,10 +3,15 @@ const names=['Бронь аудиторії','Етюди','Дошка побаж
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clock=i=>String(9+Math.floor(i/4)).padStart(2,'0')+':'+String((i%4)*15).padStart(2,'0');
 const dateLabel=(d,opt)=>new Date(d+'T12:00:00Z').toLocaleDateString('uk-UA',opt);
-const db=supabase.createClient('https://pnglmawhqzrhmdszpdxr.supabase.co','sb_publishable_P-mcJKovw0nGw9qI0ZFkxg_0H1OGnJ7',{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+const testAuth=supabase.createClient('https://gerziusjsctypizxjdpe.supabase.co','sb_publishable_Ji0Dop7SjHPFhrWkIEPDFw_4JiE5ec1');
+const db=testAuth;
+let viewer=null;
 async function refresh(force=false){
+ const who=viewer;if(!who)return;
  const result=await db.rpc('kulisy_test_api',{op:'state'});if(result.error)throw Error(result.error.message);const data=result.data;
- const key=JSON.stringify(data);if(force||key!==signature){signature=key;state=data;render()}
+ const key=JSON.stringify(data);if(who!==viewer)return;
+ if(force||key!==signature){for(const study of data.studies){for(const kind of ['photo','video']){if(study[kind]){const signed=await db.storage.from('kulisy-test-media').createSignedUrl(study[kind],86400);study[kind]=signed.data?.signedUrl||''}}}}
+ if(who!==viewer)return;if(force||key!==signature){signature=key;state=data;render()}
 }
 async function post(path,body){
  const result=await db.rpc('kulisy_test_api',{op:path,b:body});
@@ -39,7 +44,7 @@ function routeTab(){const q=new URLSearchParams(location.search);return q.has('e
 function goTab(i){const url=new URL(location.href);url.searchParams.delete('etude');url.searchParams.delete('tab');if(i)url.searchParams.set('tab',i===1?'studies':'board');history.pushState(null,'',url);tab=i;render();window.scrollTo(0,0)}
 function studiesPage(){
  const id=new URLSearchParams(location.search).get('etude');
- if(id!==null){const s=state.studies.find(item=>String(item.id)===id);return '<p><a href="?tab=studies">← До списку етюдів</a></p>'+(s?'<article><h1>'+esc(s.title)+'</h1><p>Автор · '+esc(s.author)+'<br>Актори · '+esc(s.actors)+'</p><p>'+esc(s.body)+'</p>'+(s.photo?'<img loading="lazy" alt="Фото етюду" src="'+esc(s.photo)+'">':'')+(s.video?'<video controls preload="none" src="'+esc(s.video)+'"></video> <a rel="noreferrer" target="_blank" href="'+esc(s.video)+'">Відкрити відео</a>':'')+button('Редагувати','study('+s.id+')')+'<h3>Коментарі</h3>'+state.comments.filter(c=>c.study===s.id).map(c=>'<p><b>'+esc(c.name)+'</b> '+esc(c.body)+' '+button('Редагувати','editComment('+c.id+')')+'</p>').join('')+button('Коментувати','comment('+s.id+')')+'</article>':'<p>Етюд не знайдено.</p>')}
+ if(id!==null){const s=state.studies.find(item=>String(item.id)===id);return '<p><a href="?tab=studies">← До списку етюдів</a></p>'+(s?'<article><h1>'+esc(s.title)+'</h1><p>Автор · '+esc(s.author)+'<br>Актори · '+esc(s.actors)+'</p><p>'+esc(s.body)+'</p>'+(s.photo?'<img loading="lazy" alt="Фото етюду" src="'+esc(s.photo)+'">':'')+(s.video?'<video controls preload="none" src="'+esc(s.video)+'"></video> <a rel="noreferrer" target="_blank" href="'+esc(s.video)+'">Відкрити відео</a>':'')+(s.editable?button('Редагувати','study('+s.id+')'):'')+(s.owner?button('Додати редактора','editorForm('+s.id+')'):'')+'<h3>Коментарі</h3>'+state.comments.filter(c=>c.study===s.id).map(c=>'<p><b>'+esc(c.name)+'</b> '+esc(c.body)+' '+(c.mine?button('Редагувати','editComment('+c.id+')'):'')+'</p>').join('')+button('Коментувати','comment('+s.id+')')+'</article>':'<p>Етюд не знайдено.</p>')}
  return '<h1>Етюди</h1>'+button('＋ Додати етюд','study()','primary')+(state.studies.length?'<ul class="study-list">'+state.studies.map(s=>'<li><a href="?etude='+s.id+'"><strong>'+esc(s.title)+'</strong><span aria-hidden="true">→</span></a></li>').join('')+'</ul>':'<p>Етюдів поки немає.</p>')
 }
 window.addEventListener('popstate',()=>{tab=routeTab();if(state.days)render()});
@@ -50,9 +55,9 @@ function historySection(){
  (rows.map(h=>'<p>'+esc(new Date(h.at).toLocaleString('uk-UA',{timeZone:'Europe/Kyiv'}))+' · '+esc(h.name)+' · '+esc(h.action)+' · '+esc(h.day)+' '+clock(h.slot)+'</p>').join('')||'<p>За цю дату записів немає.</p>')+'</details>';
 }
 function setHistoryDay(value){historyDay=value;historyOpen=true;render();document.getElementById('history-date').focus()}
-function render(){const oldBoard=view.querySelector('.board');if(oldBoard){boardLeft=oldBoard.scrollLeft;boardTop=oldBoard.scrollTop}tabs.innerHTML=names.map((n,i)=>button(n,'goTab('+i+')',i===tab?'active':'')).join('');
+function render(){if(!viewer||!state.days){tabs.innerHTML="";view.textContent=viewer?"Завантаження…":"Увійдіть або зареєструйтеся, щоб користуватися сайтом.";return}const oldBoard=view.querySelector('.board');if(oldBoard){boardLeft=oldBoard.scrollLeft;boardTop=oldBoard.scrollTop}tabs.innerHTML=names.map((n,i)=>button(n,'goTab('+i+')',i===tab?'active':'')).join('');
 
-if(tab===0){if(!state.days.includes(day))day=state.days[0];view.innerHTML='<h1>Бронь аудиторії</h1><p>09:00 — 20:00 · Київ · 15 хв на слот</p><div class="days">'+state.days.map(d=>button(dateLabel(d,{weekday:'short',day:'numeric',month:'short'}),"day='"+d+"';render()",d===day?'active':'')).join('')+'</div><h2>'+dateLabel(day,{weekday:'long',day:'numeric',month:'long'})+'</h2><div class="grid">'+Array.from({length:44},(_,i)=>{const b=state.bookings.find(x=>x.day===day&&x.slot===i),taken=!!b;return '<button class="slot '+(taken?'mine':'')+'" onclick="booking('+i+','+taken+')">'+clock(i)+'–'+clock(i+1)+'<small>'+esc(b?.name||'Вільно')+'</small></button>'}).join('')+'</div>'+historySection()+archiveSection()}
+if(tab===0){if(!state.days.includes(day))day=state.days[0];view.innerHTML='<h1>Бронь аудиторії</h1><p>09:00 — 20:00 · Київ · 15 хв на слот</p><div class="days">'+state.days.map(d=>button(dateLabel(d,{weekday:'short',day:'numeric',month:'short'}),"day='"+d+"';render()",d===day?'active':'')).join('')+'</div><h2>'+dateLabel(day,{weekday:'long',day:'numeric',month:'long'})+'</h2><div class="grid">'+Array.from({length:44},(_,i)=>{const b=state.bookings.find(x=>x.day===day&&x.slot===i),taken=!!b;return '<button class="slot '+(taken?'mine':'')+'" '+(taken&&!b.mine?'disabled':'')+' onclick="booking('+i+','+taken+')">'+clock(i)+'–'+clock(i+1)+'<small>'+esc(b?.name||'Вільно')+'</small></button>'}).join('')+'</div>'+historySection()+archiveSection()}
 if(tab===1)view.innerHTML=studiesPage();
 if(tab===2)view.innerHTML='<h1>Дошка побажань</h1>'+button('＋ Написати крейдою','note()','primary')+' <button type="button" id="toggle-board-edit" aria-pressed="'+boardEditing+'" onclick="toggleBoardEditing()">'+(boardEditing?'Готово':'Редагувати')+'</button><div class="zoom-tools"><button aria-label="Зменшити масштаб" onclick="changeZoom(zoom/1.25)">−</button><output id="zoom-label"></output><button aria-label="Збільшити масштаб" onclick="changeZoom(zoom*1.25)">+</button></div><div tabindex="0" aria-label="Дошка побажань" class="board'+(boardEditing?' editing':'')+'"><div class="extent"><div class="canvas">'+(state.notes.map(n=>'<div class="note" data-note="'+n.id+'" style="text-align:'+n.alignment+';font-weight:'+(n.bold?'700':'400')+';font-style:'+(n.italic?'italic':'normal')+';color:'+n.color+';font-size:'+n.size+'px;font-family:'+n.font+'">'+'<span style="transform:rotate('+Number(n.rotation||0)+'deg)">'+esc(n.body)+'</span><div class="controls"><button type="button" class="move" aria-label="Перемістити напис" title="Перетягніть або скористайтесь стрілками">✥</button>'+button('Редагувати','note('+n.id+')')+'</div></div>').join('')||'Тут з’явиться перше побажання.')+'</div></div></div>';if(tab===2)layoutBoard()}
 async function act(path,data){try{await post(path,data);modal.close();error.textContent=''}catch(e){(modal.open?msg:error).textContent=e.message}}
@@ -60,9 +65,9 @@ function form(title,fields,submit,cb){formarea.innerHTML='<h2>'+title+'</h2><for
 const input=(label,key,type='text',required=true)=>'<label>'+label+'<input name="'+key+'" type="'+type+'" '+(required?'required':'')+(type==='password'?' minlength="8"':'')+'></label>';
 const area=(label,max=2000)=>'<label>'+label+'<textarea required name="body" maxlength="'+max+'"></textarea></label>';
 
-const testAuth=supabase.createClient('https://gerziusjsctypizxjdpe.supabase.co','sb_publishable_Ji0Dop7SjHPFhrWkIEPDFw_4JiE5ec1');
 testAuth.auth.onAuthStateChange((event,session)=>{
  const user=session?.user;
+ if((user?.id||null)!==viewer||event==='INITIAL_SESSION'){viewer=user?.id||null;state={};signature='';boardEditing=false;modal.close();error.textContent='';render();if(viewer)setTimeout(()=>refresh(true).catch(e=>error.textContent=e.message),0)}
  document.getElementById('test-account').innerHTML=user?esc(user.user_metadata.name||user.email)+' '+button('Вийти','testLogout()'):button('Увійти','accountForm(false)')+' '+button('Реєстрація','accountForm(true)');
 });
 async function testLogout(){const result=await testAuth.auth.signOut({scope:'local'});if(result.error)error.textContent=result.error.message}
@@ -83,7 +88,17 @@ function accountForm(register){
   }catch(e){msg.textContent=e.message}finally{submit.disabled=false}
  });
 }
-function booking(slot,mine){const date=day;form(mine?'Скасувати бронь?':'Забронювати аудиторію?', '<p>'+dateLabel(date,{day:'numeric',month:'long'})+' · '+clock(slot)+'–'+clock(slot+1)+'</p>'+(mine?'':input('Ваше ім’я','name')),mine?'Скасувати бронь':'Забронювати',d=>act(mine?'cancel':'book',{...d,day:date,slot}))}
+function editorForm(id){
+ form('Додати редактора',input('Ім’я або повна електронна адреса','query'),'Знайти',async d=>{
+  const target=formarea.querySelector('.editor-results');target.replaceChildren();
+  const result=await db.rpc('kulisy_test_api',{op:'search_editors',b:{id,query:d.query}});
+  if(result.error){msg.textContent=result.error.message;return}
+  target.textContent=result.data.length?'':'Користувачів не знайдено.';
+  for(const person of result.data){const add=document.createElement('button');add.textContent='Додати · '+person.name;add.onclick=()=>act('add_editor',{id,editor:person.id});target.append(add)}
+ });
+ formarea.insertAdjacentHTML('beforeend','<div class="editor-results tools"></div>');
+}
+function booking(slot,mine){const date=day;form(mine?'Скасувати бронь?':'Забронювати аудиторію?', '<p>'+dateLabel(date,{day:'numeric',month:'long'})+' · '+clock(slot)+'–'+clock(slot+1)+'</p>',mine?'Скасувати бронь':'Забронювати',d=>act(mine?'cancel':'book',{...d,day:date,slot}))}
 const mediaTypes={photo:{'image/jpeg':'jpg','image/png':'png','image/gif':'gif','image/webp':'webp'},video:{'video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov'}};
 function study(id){
  const current=state.studies.find(x=>x.id===id);
@@ -95,13 +110,13 @@ function study(id){
  if(!mediaTypes[k][file.type]||file.size>52428800||!file.size)throw Error('Перевірте формат і розмір файлу (до 50 МіБ).');}
  for(const k of ['photo','video']){const file=f.elements[k].files[0];if(!file)continue;msg.textContent='Завантаження: '+file.name;
  const bucket=db.storage.from('kulisy-test-media'),path=crypto.randomUUID()+'.'+mediaTypes[k][file.type];
- const result=await bucket.upload(path,file,{contentType:file.type,upsert:false});if(result.error)throw Error(result.error.message);payload[k]=bucket.getPublicUrl(path).data.publicUrl}
+ const result=await bucket.upload(path,file,{contentType:file.type,upsert:false});if(result.error)throw Error(result.error.message);payload[k]=path}
  await post(id?'edit_study':'study',payload);modal.close()
  }catch(e){msg.textContent=e.message}finally{btn.disabled=false}});
  if(current)for(const k of ['title','author','actors','body'])formarea.querySelector('form').elements[k].value=current[k]||''
 }
 function editComment(id){form('Редагувати коментар',area('Текст'),'Зберегти',d=>act('edit_comment',{...d,id}));formarea.querySelector('textarea').value=state.comments.find(c=>c.id===id).body}
-function comment(id){form('Коментар',input('Ваше ім’я','name')+area('Ваш коментар'),'Опублікувати',d=>act('comment',{...d,study:id}))}
+function comment(id){form('Коментар',area('Ваш коментар'),'Опублікувати',d=>act('comment',{...d,study:id}))}
 function note(id){const n=state.notes.find(x=>x.id===id);const select=(k,label,options)=>'<label>'+label+'<select name="'+k+'">'+options.map(([v,t])=>'<option value="'+v+'">'+t+'</option>').join('')+'</select></label>';form('Написати крейдою',area('Текст',320)+select('color','Колір',[['#fff6df','Білий'],['#ffc3ae','Рожевий'],['#b5e5cf','М’ятний'],['#ffd967','Жовтий']])+'<label>Розмір <output id="size-label"></output><input type="range" name="size" min="14" max="72" value="28"></label><label>Поворот <output id="rotation-label"></output><input type="range" name="rotation" min="-180" max="180" value="0"></label>'+select('font','Шрифт',[['serif','Книжковий'],['cursive','Рукописний'],['sans-serif','Друкований']])+select('bold','Насиченість',[['0','Звичайний'],['1','Жирний']])+select('italic','Нахил',[['0','Прямий'],['1','Курсив']])+select('alignment','Вирівнювання',[['left','Ліворуч'],['center','По центру'],['right','Праворуч']])+'<p class="preview"></p>','Зберегти',d=>act('note',{...d,size:Number(d.size),bold:d.bold==='1',italic:d.italic==='1',id}));const f=formarea.querySelector('form'),preview=f.querySelector('.preview');if(n)for(const k of ['body','color','size','font','rotation'])f.elements[k].value=n[k];if(n){f.bold.value=n.bold?'1':'0';f.italic.value=n.italic?'1':'0';f.alignment.value=n.alignment}f.oninput=()=>{preview.textContent=f.elements.body.value||'Ваш напис';document.getElementById('size-label').value=f.size.value+' px';document.getElementById('rotation-label').value=f.rotation.value+'°';preview.style.cssText='rotate:'+f.rotation.value+'deg;color:'+f.color.value+';font-size:'+f.size.value+'px;font-family:'+f.font.value};f.oninput()}
 let moving=false,boardEditing=false,boardLeft=0,boardTop=0;
 let zoom=matchMedia('(max-width:650px)').matches?0.8:1;
